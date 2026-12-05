@@ -1,7 +1,8 @@
 # Rust
 
-Playground. One file per exercise, each file is its own binary, and its tests
-live beside it in `<name>_test.rs`.
+Playground. Each exercise is one cargo binary: a directory with `main.rs` and
+its tests next to it in `tests.rs`, wired by plain Rust module resolution
+(`#[cfg(test)] mod tests;`) — no `#[path]`, no generated glue.
 
 ## Setup
 
@@ -10,67 +11,70 @@ mise install
 mise run deps
 ```
 
-## New file
+## New exercise
 
 ```sh
-just new algorithms/two_sum            # + algorithms/two_sum_test.rs
-just new algorithms/two_sum aoc        # from templates/aoc.rs
-just new two_sum                       # from rust/algorithms -> algorithms/two_sum.rs
+just new algorithms/two_sum            # algorithms/two_sum/{main.rs,tests.rs}
+just new two_sum                       # from rust/algorithms -> algorithms/two_sum/
+just new algorithms/two_sum aoc        # from .harness/templates/aoc/
 just templates                         # list templates
 ```
 
-The path is relative to the directory you run it from and must stay inside
-`rust/`. `just new` refuses a name containing `..`, a path that already exists, a
-name whose `<name>_test.rs` exists, and a bin name that is already taken.
-
-## Run and test
+## Run and test — plain cargo
 
 ```sh
-just run algorithms/two_sum
-just test algorithms/two_sum
-just test                              # every file
+cargo run --bin algorithms_two_sum
+cargo run --bin algorithms_two_sum -- arg1 arg2
+cargo test --bin algorithms_two_sum
+cargo test                             # everything
+just test                              # the same `cargo test`
 ```
 
-`just run` never compiles the test file; `just test` does.
+`cargo run` does not compile `tests.rs`; `cargo test` does.
+
+## In vim
+
+Neovim + rustaceanvim drives the same cargo targets, so nothing here depends on
+`just`:
+
+Your `after/ftplugin/rust.lua` maps, all backed by `cargo test` through
+neotest and rustaceanvim:
+
+| key | does |
+|---|---|
+| `<leader>xt` | test nearest (works in `main.rs` and `tests.rs`) |
+| `<leader>xT` | test the current file |
+| `<leader>xa` | all tests of the package |
+| `<leader>xw` | toggle test-on-save for the buffer |
+| `<leader>xs` / `<leader>xo` | test summary tree / output of the test under the cursor |
+| `<leader>xr` | run the runnable under the cursor (`main`, or a single test) |
+| `<leader>xc` | open `Cargo.toml` |
+
+Details: `~/DotFiles/RUST.md`, `<leader>xh` in a Rust buffer.
 
 ## Templates
 
-A template is `templates/<name>.rs`, its tests `templates/<name>_test.rs`. When
-`new` runs, `{{path}}` becomes the exercise path without `.rs` and `{{name}}`
-becomes its last segment. A code template that loads a sidecar test file says so
-with `#[cfg(test)] #[path = "{{name}}_test.rs"] mod tests;`.
-
-A template without a `_test.rs` sibling still works — the file starts alone.
+`.harness/templates/<name>/` holds the files `new` copies, keeping their names:
+`main.rs` becomes `<dir>/main.rs`. Two placeholders are substituted in every
+file: `{{path}}` (exercise dir, e.g. `algorithms/two_sum`) and `{{name}}` (its
+last segment, e.g. `two_sum`). A template must ship a `main.rs`; that file
+becomes the binary's root.
 
 ## Layout
 
 ```
 rust/
-├── justfile          # dispatch only, one line per command
-├── scripts/
-│   ├── lib.sh        # shared: root, caller dir, path join, placeholders
-│   ├── new.sh
-│   ├── prune.sh
-│   ├── run.sh
-│   ├── templates.sh
-│   ├── test.sh
-│   └── add.sh
-├── templates/
-│   ├── default.rs
-│   └── default_test.rs
+├── justfile                    # new / templates / prune / test / add
+├── .harness/                   # machinery, not study material
+│   ├── scripts/{lib,new,prune,templates,add}.sh
+│   └── templates/default/{main.rs,tests.rs}
 ├── Cargo.toml
 ├── mise.toml
-└── src/lib.rs        # placeholder so the package parses with zero exercises
-```
-
-## Dependencies
-
-```sh
-just add rand
+└── src/lib.rs                  # placeholder so the package parses with zero exercises
 ```
 
 ## Housekeeping
 
-A `[[bin]]` entry whose file was renamed or deleted breaks every cargo command
-for the package. `new`, `run`, `test` and `add` run `scripts/prune.sh` first,
-which drops those dead entries.
+A `[[bin]]` whose file was renamed or deleted breaks every cargo command for the
+package. `new` and `add` run `.harness/scripts/prune.sh` first (also `just
+prune`), which drops those dead entries.

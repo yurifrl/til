@@ -1,30 +1,26 @@
 set shell := ["bash", "-uc"]
 
-scripts := justfile_directory() + "/scripts"
+scripts := justfile_directory() + "/.harness/scripts"
 
 # Where just was invoked; recipes themselves run in the justfile's directory.
 caller := invocation_directory()
 
-# Create <path>.rs plus its <name>_test.rs from templates/<template>.rs, from any subfolder.
+# Create <dir>/ from .harness/templates/<template>/ (main.rs + tests.rs).
 new name template="default":
-    TIL_CALLER={{quote(caller)}} {{scripts}}/new.sh {{quote(name)}} {{quote(template)}}
+    @TIL_CALLER={{quote(caller)}} {{scripts}}/new.sh {{quote(name)}} {{quote(template)}}
 
-# List code templates in templates/; "default" is used when none is named.
+# List templates; "default" is used when none is named.
 templates:
-    {{scripts}}/templates.sh
+    @{{scripts}}/templates.sh
 
 # Drop [[bin]] entries whose file is gone (a dead entry breaks every cargo command).
 prune:
-    {{scripts}}/prune.sh
+    @{{scripts}}/prune.sh
 
-# Run one file: just run algorithms/two_sum
-run path:
-    TIL_CALLER={{quote(caller)}} {{scripts}}/run.sh {{quote(path)}}
-
-# Test one file, or everything: just test [algorithms/two_sum]
-test path="":
-    TIL_CALLER={{quote(caller)}} {{scripts}}/test.sh {{quote(path)}}
+# Test the whole package with plain cargo. In vim, <leader>xt runs one test.
+test:
+    @cargo test
 
 # Add a crate dependency: just add rand
 add crate:
-    {{scripts}}/add.sh {{quote(crate)}}
+    @{{scripts}}/add.sh {{quote(crate)}}
