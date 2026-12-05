@@ -1,0 +1,7 @@
+[tools]
+rust = "stable"
+just = "latest"
+
+[tasks.deps]
+description = "Download crate dependencies"
+run = "cargo fetch --manifest-path '{{config_root}}/Cargo.toml'"
