@@ -1,7 +1,9 @@
 # Shared helpers. Sourced by the other scripts, never executed directly.
 
 scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-root="$(dirname "$scripts_dir")"
+harness_dir="$(dirname "$scripts_dir")"
+root="$(dirname "$harness_dir")"
+templates_dir="$harness_dir/templates"
 
 # Caller's directory. `just` runs recipes in the justfile's directory, so it
 # passes the invocation directory in TIL_CALLER; standalone use falls back to pwd.
@@ -37,11 +39,6 @@ resolve() {
 # Cargo target name for an exercise path.
 bin_name() {
     printf '%s' "${1//\//_}"
-}
-
-# Test file that belongs to a code file.
-sidecar() {
-    printf '%s' "${1%.rs}_test.rs"
 }
 
 # Render <template> into <destination>, substituting the two placeholders.

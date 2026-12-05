@@ -9,5 +9,4 @@ fn solve(input: &str) -> usize {
 }
 
 #[cfg(test)]
-#[path = "{{name}}_test.rs"]
 mod tests;
