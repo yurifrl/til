@@ -1,116 +1,30 @@
 set shell := ["bash", "-uc"]
 
-# Root of the playground (this justfile's directory).
-root := justfile_directory()
-invoked := invocation_directory()
+scripts := justfile_directory() + "/scripts"
 
-# Caller's directory relative to root: "" at the root, "algorithms" when
-# invoked from rust/algorithms, and "" when invoked from outside.
-outside := replace(invoked, root, "")
-subdir := if invoked == root {
-    ""
-} else if outside == invoked {
-    ""
-} else {
-    trim_start_matches(outside, "/")
-}
+# Where just was invoked; recipes themselves run in the justfile's directory.
+caller := invocation_directory()
+
+# Create <path>.rs plus its <name>_test.rs from templates/<template>.rs, from any subfolder.
+new name template="default":
+    TIL_CALLER={{quote(caller)}} {{scripts}}/new.sh {{quote(name)}} {{quote(template)}}
+
+# List code templates in templates/; "default" is used when none is named.
+templates:
+    {{scripts}}/templates.sh
 
 # Drop [[bin]] entries whose file is gone (a dead entry breaks every cargo command).
 prune:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd {{quote(root)}}
-    tmp="$(mktemp)"
-    awk '
-      function flush() {
-        if (blk != "" && keep) printf "%s", blk
-        blk = ""; keep = 1
-      }
-      /^\[/ {
-        if (inblk) { flush(); inblk = 0 }
-        if ($0 == "[[bin]]") { inblk = 1; keep = 1; blk = $0 ORS; next }
-      }
-      inblk {
-        blk = blk $0 ORS
-        if ($0 ~ /^[ \t]*path[ \t]*=/) {
-          p = $0; sub(/^[^"]*"/, "", p); sub(/".*$/, "", p)
-          if (system("test -e \"" p "\"") != 0) keep = 0
-        }
-        next
-      }
-      { print }
-      END { flush() }
-    ' Cargo.toml > "$tmp"
-    printf '%s\n' "$(cat "$tmp")" > "$tmp"
-    if cmp -s "$tmp" Cargo.toml; then
-        rm -f "$tmp"
-    else
-        mv "$tmp" Cargo.toml
-        echo "pruned dead [[bin]] entries"
-    fi
-
-# Create <path>.rs with a test module. Works from any subfolder.
-#   just new two_sum                -> two_sum.rs
-#   just new algorithms/two_sum     -> algorithms/two_sum.rs
-new name: prune
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd {{quote(root)}}
-    path={{quote(if subdir == "" { name } else { subdir + "/" + name })}}
-    path="${path%.rs}"
-    bin="${path//\//_}"
-    file="$path.rs"
-    if [[ -e "$file" ]]; then
-        echo "exists: $file" >&2
-        exit 1
-    fi
-    mkdir -p "$(dirname "$file")"
-    cat > "$file" <<'RUST'
-    fn main() {
-        println!("{}", solve(""));
-    }
-
-    fn solve(input: &str) -> usize {
-        input.len()
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn sample() {
-            assert_eq!(solve("abc"), 3);
-        }
-    }
-    RUST
-    if ! grep -Fqx "name = \"$bin\"" Cargo.toml; then
-        printf '\n[[bin]]\nname = "%s"\npath = "%s"\n' "$bin" "$file" >> Cargo.toml
-    fi
-    echo "created $file"
+    {{scripts}}/prune.sh
 
 # Run one file: just run algorithms/two_sum
-run path: prune
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd {{quote(root)}}
-    p={{quote(if subdir == "" { path } else { subdir + "/" + path })}}
-    p="${p%.rs}"
-    cargo run --quiet --bin "${p//\//_}"
+run path:
+    TIL_CALLER={{quote(caller)}} {{scripts}}/run.sh {{quote(path)}}
 
 # Test one file, or everything: just test [algorithms/two_sum]
-test path="": prune
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd {{quote(root)}}
-    if [[ -z {{quote(path)}} ]]; then
-        cargo test --quiet
-    else
-        p={{quote(if subdir == "" { path } else { subdir + "/" + path })}}
-        p="${p%.rs}"
-        cargo test --quiet --bin "${p//\//_}"
-    fi
+test path="":
+    TIL_CALLER={{quote(caller)}} {{scripts}}/test.sh {{quote(path)}}
 
 # Add a crate dependency: just add rand
 add crate:
-    cd {{quote(root)}} && cargo add {{quote(crate)}}
+    {{scripts}}/add.sh {{quote(crate)}}
