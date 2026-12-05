@@ -1,3 +1,5 @@
+//! {{path}}
+
 fn main() {
     println!("{}", solve(""));
 }
@@ -7,11 +9,5 @@ fn solve(input: &str) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sample() {
-        assert_eq!(solve("abc"), 3);
-    }
-}
+#[path = "{{name}}_test.rs"]
+mod tests;
