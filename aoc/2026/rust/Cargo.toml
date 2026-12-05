@@ -1,0 +1,25 @@
+[package]
+name = "aoc"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+itertools = "0.15"
+
+# A fresh day has unfinished parts and an example only its tests use.
+[lints.rust]
+unused_variables = "allow"
+dead_code = "allow"
+
+# itertools is here for whichever day wants it first.
+[lints.cargo]
+unused_dependencies = "allow"
+
+# Tests run against the example on every save, so keep them quick to build
+# but not painfully slow on a brute-force first attempt.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+debug = true

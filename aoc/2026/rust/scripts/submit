@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Runs one part on the real input and submits what it prints.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+part="$1"
+name=$(scripts/day "${2:-}")
+number=$(scripts/day --number "${2:-}")
+
+answer=$(cargo run --quiet --release --bin "$name" -- "$part")
+echo "submitting $name part $part: $answer"
+aoc submit --year "$AOC_YEAR" --day "$number" "$part" "$answer"
+
+# Part 2's text only exists once part 1 is accepted.
+scripts/puzzle "$number"

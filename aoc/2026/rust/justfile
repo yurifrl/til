@@ -1,0 +1,38 @@
+# Advent of Code 2026. Every recipe takes an optional day; without one it uses
+# the day you started last (`start` uses today's puzzle).
+
+set dotenv-load # .env holds ADVENT_OF_CODE_SESSION=<session cookie>, not in git
+
+export AOC_YEAR := "2026"
+
+[private]
+default:
+    @just --list --unsorted
+
+# Scaffold a day and fetch its input and puzzle text
+start day="":
+    @scripts/start {{ day }}
+
+# Re-run the day's tests on every save
+watch day="":
+    @bin=$(scripts/day {{ day }}) && bacon test -- --bin "$bin"
+
+# Run the day's tests once
+test day="":
+    @bin=$(scripts/day {{ day }}) && cargo test --bin "$bin"
+
+# Run both parts on the real input, with timings
+solve day="":
+    @bin=$(scripts/day {{ day }}) && cargo run --quiet --release --bin "$bin"
+
+# Time both parts over many runs
+bench day="":
+    @bin=$(scripts/day {{ day }}) && cargo run --quiet --release --bin "$bin" -- bench
+
+# Solve one part (1 or 2) on the real input and submit the answer
+submit part day="":
+    @scripts/submit {{ part }} {{ day }}
+
+# Refresh and show the puzzle text (part 2 appears after part 1 is solved)
+read day="":
+    @scripts/puzzle {{ day }} && aoc read --year $AOC_YEAR --day "$(scripts/day --number {{ day }})"

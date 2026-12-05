@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Fetches the day's input (once) and its puzzle text (every time, since part 2
+# is added to it after part 1 is solved). Both stay out of git.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+name=$(scripts/day "${1:-}")
+number=$(scripts/day --number "${1:-}")
+mkdir -p inputs puzzles
+
+if [[ ! -s "inputs/$name.txt" ]]; then
+  aoc download --quiet --year "$AOC_YEAR" --day "$number" \
+    --input-only --input-file "inputs/$name.txt" --overwrite
+fi
+aoc download --quiet --year "$AOC_YEAR" --day "$number" \
+  --puzzle-only --puzzle-file "puzzles/$name.md" --overwrite

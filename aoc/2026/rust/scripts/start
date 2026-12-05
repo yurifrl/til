@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Starts a day: fetches input and puzzle text, writes src/bin/dayNN.rs from the
+# template with the puzzle's first example filled in.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+day="${1:-}"
+if [[ -z "$day" ]]; then
+  # Puzzles unlock at midnight US Eastern time.
+  if [[ "$(TZ=America/New_York date +%Y-%m)" != "$AOC_YEAR-12" ]]; then
+    echo "it is not December $AOC_YEAR: say which day, e.g. 'just start 1'" >&2
+    exit 1
+  fi
+  day=$(TZ=America/New_York date +%d)
+fi
+name=$(scripts/day "$day")
+file="src/bin/$name.rs"
+
+if ! scripts/puzzle "$day"; then
+  echo "could not fetch $name: is your session cookie in .env? (see README)" >&2
+  echo "carrying on without input and puzzle text; 'just read $day' fetches them later" >&2
+fi
+
+if [[ -e "$file" ]]; then
+  echo "$file already exists, leaving it alone"
+else
+  example=""
+  if [[ -s "puzzles/$name.md" ]]; then
+    # The first code block of the puzzle text is nearly always the example.
+    example=$(awk '/^```/ { fences++; next } fences == 1' "puzzles/$name.md")
+  fi
+  template=$(<template/day.rs)
+  shopt -u patsub_replacement 2>/dev/null || true
+  printf '%s\n' "${template/__EXAMPLE__/$example}" >"$file"
+  echo "created $file"
+fi

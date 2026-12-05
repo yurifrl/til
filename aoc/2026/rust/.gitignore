@@ -1,0 +1,6 @@
+/target
+# Puzzle inputs and text are not ours to publish.
+/inputs
+/puzzles
+# Holds the session cookie.
+/.env
