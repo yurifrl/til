@@ -16,7 +16,7 @@ mise run deps
 ```sh
 just new algorithms/two_sum            # algorithms/two_sum/{main.rs,tests.rs}
 just new two_sum                       # from rust/algorithms -> algorithms/two_sum/
-just new algorithms/two_sum aoc        # from .harness/templates/aoc/
+just new algorithms/two_sum aoc        # from templates/aoc/
 just templates                         # list templates
 ```
 
@@ -54,7 +54,7 @@ Details: `<leader>xh` in a Rust buffer.
 
 ## Templates
 
-`.harness/templates/<name>/` holds the files `new` copies, keeping their names:
+`../.scripts/rust/templates/<name>/` holds the files `new` copies, keeping their names:
 `main.rs` becomes `<dir>/main.rs`. Two placeholders are substituted in every
 file: `{{path}}` (exercise dir, e.g. `algorithms/two_sum`) and `{{name}}` (its
 last segment, e.g. `two_sum`). A template must ship a `main.rs`; that file
@@ -64,17 +64,19 @@ becomes the binary's root.
 
 ```
 rust/
-├── justfile                    # new / templates / prune / test / add
-├── .harness/                   # machinery, not study material
-│   ├── scripts/{lib,new,prune,templates,add}.sh
-│   └── templates/default/{main.rs,tests.rs}
+├── justfile                    # new / templates / prune / test / add / ae / am
 ├── Cargo.toml
 ├── mise.toml
 └── src/lib.rs                  # placeholder so the package parses with zero exercises
 ```
 
+The scripts live outside the crate, in `../.scripts/rust/` (uv single-file
+Python): `lib.py` (paths + rendering), `new.py`, `prune.py`, `templates.py`,
+`add.py`, `test.py`, `chrome_cookies.py`, `algoexpert.py`, `algomonster.py`, and
+`templates/<name>/` with the files `new` copies.
+
 ## Housekeeping
 
 A `[[bin]]` whose file was renamed or deleted breaks every cargo command for the
-package. `new` and `add` run `.harness/scripts/prune.sh` first (also `just
+package. `new` and `add` run the prune step first (also `just
 prune`), which drops those dead entries.

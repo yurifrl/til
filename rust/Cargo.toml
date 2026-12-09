@@ -11,6 +11,9 @@ path = "algoexpert/two-number-sum/main.rs"
 name = "algoexpert_sorted-squared-array"
 path = "algoexpert/sorted-squared-array/main.rs"
 
+
 [[bin]]
 name = "algomonster_two_sum"
 path = "algomonster/two_sum/main.rs"
+
+
