@@ -16,8 +16,11 @@ just ae sorted-squared-array        # AlgoExpert: rust/algoexpert/<slug>/
 just am two_sum                     # AlgoMonster: rust/algomonster/<id>/
 just ae https://www.algoexpert.io/questions/two-number-sum   # URL form, either site
 just am two_sum force               # replace an existing dir
-just am-templates                   # rust/algomonster/templates/*.rs, one per template
 ```
+
+The scripts only create exercise files (`main.rs` + `tests.rs`). Nothing in this
+harness writes to the Obsidian vault: the template notes there were a one-off,
+not a generator target.
 
 Both register a `[[bin]]`, so afterwards:
 
@@ -81,14 +84,19 @@ written outside temp files removed on exit.
 ## Layout
 
 ```
-rust/.harness/scripts/algoexpert.py     AlgoExpert: browser fetch + parse + render
-rust/.harness/scripts/algomonster.py    AlgoMonster: API fetch + parse + render + templates
-rust/.harness/scripts/chrome-cookies.py Chrome cookie decrypter, imported by both
-rust/.harness/templates/algoexpert/     templates the renderers fill
-rust/.harness/templates/algomonster/
-rust/justfile                           `just ae` / `just am` / `just am-templates`
+.scripts/rust/lib.py                    paths, template rendering, prune, cargo
+.scripts/rust/algoexpert.py             AlgoExpert: browser fetch + parse + render
+.scripts/rust/algomonster.py            AlgoMonster: API fetch + parse + render
+.scripts/rust/chrome_cookies.py         Chrome cookie decrypter, imported by both
+.scripts/rust/templates/algoexpert/     templates the renderers fill
+.scripts/rust/templates/algomonster/
+.scripts/rust/aoc_{day,puzzle,start,submit}.py  Advent of Code 2026 tools
+rust/justfile                           `just ae` / `just am`
+aoc/2026/rust/justfile                  `just start` / `test` / `solve` / `submit` / `read`
 ```
 
-`{{name}}` / `{{path}}` / `{{snake}}` substitution and `[[bin]]` registration are
-handled by `.harness/scripts/lib.sh` and `new.sh` — reuse them instead of writing
-another scaffold path.
+Every script is a uv single-file Python script
+(`#!/usr/bin/env -S uv run --quiet --script`, PEP 723 header, no external
+dependencies). `{{name}}` / `{{path}}` / `{{snake}}` substitution and `[[bin]]`
+registration are handled by `.scripts/rust/lib.py` — reuse them instead of
+writing another scaffold path.
