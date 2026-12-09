@@ -19,7 +19,9 @@ just start        # today's puzzle; or: just start 3
 
 This fetches the input (`inputs/day03.txt`) and the puzzle text
 (`puzzles/day03.md`), creates `src/bin/day03.rs` with the puzzle's first
-example already in `EXAMPLE`. Run `just watch` to re-run the day's tests on
+example already in `EXAMPLE` and the whole description above it as a `//!`
+comment. A day that already exists keeps its code; only a missing description
+is added above it. Run `just watch` to re-run the day's tests on
 every save: set the expected answer in the test, write `part1`, watch it go
 green.
 

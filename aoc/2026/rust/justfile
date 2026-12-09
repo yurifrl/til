@@ -1,9 +1,15 @@
 # Advent of Code 2026. Every recipe takes an optional day; without one it uses
 # the day you started last (`start` uses today's puzzle).
+#
+# The tools live with the other harness scripts, in .scripts/rust/aoc_*.py.
 
 set dotenv-load # .env holds ADVENT_OF_CODE_SESSION=<session cookie>, not in git
 
 export AOC_YEAR := "2026"
+
+scripts := justfile_directory() + "/../../../.scripts/rust"
+
+daycmd := "uv run --quiet --script " + scripts + "/aoc_day.py"
 
 [private]
 default:
@@ -11,28 +17,28 @@ default:
 
 # Scaffold a day and fetch its input and puzzle text
 start day="":
-    @scripts/start {{ day }}
+    @uv run --quiet --script {{ scripts }}/aoc_start.py {{ quote(day) }}
 
 # Re-run the day's tests on every save
 watch day="":
-    @bin=$(scripts/day {{ day }}) && bacon test -- --bin "$bin"
+    @bin=$({{ daycmd }} {{ quote(day) }}) && bacon test -- --bin "$bin"
 
 # Run the day's tests once
 test day="":
-    @bin=$(scripts/day {{ day }}) && cargo test --bin "$bin"
+    @bin=$({{ daycmd }} {{ quote(day) }}) && cargo test --bin "$bin"
 
 # Run both parts on the real input, with timings
 solve day="":
-    @bin=$(scripts/day {{ day }}) && cargo run --quiet --release --bin "$bin"
+    @bin=$({{ daycmd }} {{ quote(day) }}) && cargo run --quiet --release --bin "$bin"
 
 # Time both parts over many runs
 bench day="":
-    @bin=$(scripts/day {{ day }}) && cargo run --quiet --release --bin "$bin" -- bench
+    @bin=$({{ daycmd }} {{ quote(day) }}) && cargo run --quiet --release --bin "$bin" -- bench
 
 # Solve one part (1 or 2) on the real input and submit the answer
 submit part day="":
-    @scripts/submit {{ part }} {{ day }}
+    @uv run --quiet --script {{ scripts }}/aoc_submit.py {{ quote(part) }} {{ quote(day) }}
 
 # Refresh and show the puzzle text (part 2 appears after part 1 is solved)
 read day="":
-    @scripts/puzzle {{ day }} && aoc read --year $AOC_YEAR --day "$(scripts/day --number {{ day }})"
+    @uv run --quiet --script {{ scripts }}/aoc_puzzle.py {{ quote(day) }} && aoc read --year $AOC_YEAR --day "$({{ daycmd }} --number {{ quote(day) }})"
