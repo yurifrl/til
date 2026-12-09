@@ -9,6 +9,22 @@ caller := invocation_directory()
 new name template="default":
     @TIL_CALLER={{quote(caller)}} {{scripts}}/new.sh {{quote(name)}} {{quote(template)}}
 
+# Create algoexpert/<slug>/ from a live AlgoExpert question.
+#   just ae sorted-squared-array          (or the full question URL)
+#   just ae sorted-squared-array force    (replace an existing exercise)
+ae name force="":
+    @{{scripts}}/algoexpert.py {{quote(name)}} {{quote(force)}}
+
+# Create algomonster/<id>/ from a live AlgoMonster question.
+#   just am two_sum                       (or the full problem URL)
+#   just am two_sum force                 (replace an existing exercise)
+am name force="":
+    @{{scripts}}/algomonster.py {{quote(name)}} {{quote(force)}}
+
+# Copy the Rust version of every algo.monster template into algomonster/templates/.
+am-templates:
+    @{{scripts}}/algomonster.py templates
+
 # List templates; "default" is used when none is named.
 templates:
     @{{scripts}}/templates.sh
@@ -17,9 +33,39 @@ templates:
 prune:
     @{{scripts}}/prune.sh
 
-# Test the whole package with plain cargo. In vim, <leader>xt runs one test.
-test:
-    @cargo test
+# Test one exercise by name, or the whole package when no name is given.
+#   just test                              cargo test, everything
+#   just test sorted-squared-array         cargo test --bin algoexpert_sorted-squared-array
+#   just test algomonster/two_sum          cargo test --bin algomonster_two_sum
+#   just test two_sum sample_case          only the tests whose name matches
+test name="" filter="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name={{quote(name)}}
+    filter={{quote(filter)}}
+    name="${name%.rs}"
+    name="${name##*/}"
+    if [[ -z "$name" ]]; then
+        exec cargo test
+    fi
+    matches=()
+    while IFS= read -r bin; do
+        [[ "$bin" == *_"$name" ]] && matches+=("$bin")
+    done < <(sed -n 's/^name = "\(.*\)"$/\1/p' Cargo.toml)
+    if (( ${#matches[@]} == 0 )); then
+        printf 'no such exercise: %s\navailable:\n' "$name" >&2
+        find algoexpert algomonster -mindepth 2 -maxdepth 2 -name main.rs 2>/dev/null |
+            sed 's#/main\.rs##' | sort >&2
+        exit 1
+    fi
+    if (( ${#matches[@]} > 1 )); then
+        printf 'ambiguous: %s matches %s\n' "$name" "${matches[*]}" >&2
+        exit 1
+    fi
+    if [[ -n "$filter" ]]; then
+        exec cargo test --bin "${matches[0]}" "$filter"
+    fi
+    exec cargo test --bin "${matches[0]}"
 
 # Add a crate dependency: just add rand
 add crate:

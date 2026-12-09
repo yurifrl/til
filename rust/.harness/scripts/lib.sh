@@ -41,14 +41,18 @@ bin_name() {
     printf '%s' "${1//\//_}"
 }
 
-# Render <template> into <destination>, substituting the two placeholders.
+# Render <template> into <destination>, substituting the three placeholders:
+# {{path}} (dir relative to rust/), {{name}} (its base name), {{snake}} (base
+# name as a Rust identifier: "two-number-sum" -> "two_number_sum").
 render() {
-    local src="$1" dst="$2" path="$3" name="$4" line o='{' c='}'
+    local src="$1" dst="$2" path="$3" name="$4" snake="$5" line o='{' c='}'
     local p_name="${o}${o}name${c}${c}"
     local p_path="${o}${o}path${c}${c}"
+    local p_snake="${o}${o}snake${c}${c}"
     while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line//$p_name/$name}"
         line="${line//$p_path/$path}"
+        line="${line//$p_snake/$snake}"
         printf '%s\n' "$line"
     done < "$src" > "$dst"
 }

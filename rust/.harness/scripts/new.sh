@@ -55,7 +55,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage"
 for t in "$tpl_dir"/*; do
     [[ -f "$t" ]] || continue
-    render "$t" "$stage/${t##*/}" "$dir" "$base"
+    render "$t" "$stage/${t##*/}" "$dir" "$base" "${base//-/_}"
 done
 
 if [[ ! -f "$tpl_dir/tests.rs" ]] && grep -Fq "mod tests;" "$tpl_dir/main.rs"; then

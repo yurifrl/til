@@ -2,3 +2,15 @@
 name = "til-rust"
 version = "0.1.0"
 edition = "2024"
+
+[[bin]]
+name = "algoexpert_two-number-sum"
+path = "algoexpert/two-number-sum/main.rs"
+
+[[bin]]
+name = "algoexpert_sorted-squared-array"
+path = "algoexpert/sorted-squared-array/main.rs"
+
+[[bin]]
+name = "algomonster_two_sum"
+path = "algomonster/two_sum/main.rs"

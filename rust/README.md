@@ -50,7 +50,7 @@ neotest and rustaceanvim:
 | `<leader>xr` | run the runnable under the cursor (`main`, or a single test) |
 | `<leader>xc` | open `Cargo.toml` |
 
-Details: `~/DotFiles/RUST.md`, `<leader>xh` in a Rust buffer.
+Details: `<leader>xh` in a Rust buffer.
 
 ## Templates
 
