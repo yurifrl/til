@@ -9,3 +9,5 @@ aoc/2023/inputs/
 
 .DS_Store
 .env
+
+__pycache__/
