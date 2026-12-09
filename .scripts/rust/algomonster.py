@@ -1,60 +1,50 @@
-#!/usr/bin/env python3
-"""Copy a live AlgoMonster problem into rust/algomonster/, and mirror their
-Rust templates.
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Copy a live AlgoMonster problem into rust/algomonster/<id>/{main.rs,tests.rs}.
 
-Usage: algomonster.py <id|url> [--force]    rust/algomonster/<id>/{main.rs,tests.rs}
-       algomonster.py templates             rust/algomonster/templates/<id>.rs
+usage: algomonster.py <id|url> [--force]
 
 <id> is the article id, e.g. "two_sum", or any URL containing
 https://algo.monster/problems/<id>.
 
 The page is fetched over plain HTTP with the auth cookies decrypted from the
-Chrome profile (see chrome-cookies.py): /api/article?id=<id> returns the whole
+Chrome profile (see chrome_cookies.py): /api/article?id=<id> returns the whole
 article as JSON to a paying session and 403 without one.
 
 Only the question is copied: the prompt, the examples, and the site's own Rust
 starter code with its empty body. The explanation and solution blocks that come
 after the ide block are never written, so the exercise stays unsolved.
 """
-import importlib.util
+import argparse
 import json
-import os
-import re
 import shutil
-import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
-SCRIPTS = os.path.dirname(os.path.abspath(__file__))
-HARNESS = os.path.dirname(SCRIPTS)
-ROOT = os.path.dirname(HARNESS)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chrome_cookies
+from lib import ROOT, die, new_exercise
 
 BASE = "https://algo.monster/problems/"
 API = "https://algo.monster/api/article?id="
-TEMPLATES_URL = "https://algo.monster/templates"
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
 
 
-def die(msg):
-    print(msg, file=sys.stderr)
-    raise SystemExit(1)
-
-
-def cookies():
-    spec = importlib.util.spec_from_file_location(
-        "chrome_cookies", os.path.join(SCRIPTS, "chrome-cookies.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    jar = mod.dump("algo.monster")
+def cookie_header() -> str:
+    jar = chrome_cookies.dump("algo.monster")
     if not jar:
         die("no algo.monster cookies in the Chrome profile: log in at "
             "https://algo.monster in Chrome first")
     return "; ".join(f"{c['name']}={c['value']}" for c in jar)
 
 
-def http(url, cookie):
+def http(url: str, cookie: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Cookie": cookie})
     try:
         with urllib.request.urlopen(req, timeout=30) as res:
@@ -71,7 +61,7 @@ def http(url, cookie):
         die(f"{url} -> {e.reason}")
 
 
-def slug_of(arg):
+def slug_of(arg: str) -> str:
     arg = arg.strip()
     if "/" in arg:
         path = urllib.parse.urlparse(arg).path if "://" in arg else arg
@@ -82,11 +72,11 @@ def slug_of(arg):
     return arg
 
 
-def comments(text, prefix="// "):
+def comments(text: str, prefix: str = "// ") -> str:
     return "\n".join((prefix + line).rstrip() for line in text.splitlines())
 
 
-def prompt_of(content):
+def prompt_of(content: list[dict]) -> str:
     """Markdown blocks before the ide block: the question itself."""
     out = []
     for block in content:
@@ -98,11 +88,11 @@ def prompt_of(content):
     return "\n\n".join(out)
 
 
-def ide_of(content):
+def ide_of(content: list[dict]) -> dict | None:
     return next((b for b in content if b.get("kind") == "ide"), None)
 
 
-def examples_of(content, ide):
+def examples_of(content: list[dict], ide: dict | None) -> str:
     out = []
     for block in content:
         if block.get("kind") != "visualizer":
@@ -117,7 +107,7 @@ def examples_of(content, ide):
     return "\n".join(out)
 
 
-def render_main(art, sid):
+def render_main(art: dict, sid: str) -> str:
     content = art.get("content") or []
     ide = ide_of(content)
     starter = ((ide or {}).get("starterCode") or {}).get("rust") or ""
@@ -155,9 +145,8 @@ mod tests;
 """
 
 
-def render_tests(art, sid):
-    content = art.get("content") or []
-    examples = examples_of(content, ide_of(content))
+def render_tests(art: dict) -> str:
+    examples = examples_of(art.get("content") or [], ide_of(art.get("content") or []))
     return f"""use super::*;
 
 // Examples
@@ -170,27 +159,20 @@ fn sample_case() {{
 """
 
 
-def write_problem(sid, force):
-    target = os.path.join(ROOT, "algomonster", sid)
-    if os.path.isdir(target) and not force:
+def write_problem(sid: str, force: bool) -> int:
+    target = ROOT / "algomonster" / sid
+    if target.is_dir() and not force:
         die(f"exists: algomonster/{sid}/ (pass --force to replace it)")
 
-    cookie = cookies()
-    art = json.loads(http(API + sid, cookie))["article"]
+    art = json.loads(http(API + sid, cookie_header()))["article"]
     if not art.get("content"):
         die(f"{sid}: the article came back empty (not the prompt of a question?)")
 
-    if os.path.isdir(target):
+    if target.is_dir():
         shutil.rmtree(target)
-    subprocess.run(
-        [os.path.join(SCRIPTS, "new.sh"), f"algomonster/{sid}", "algomonster"],
-        cwd=ROOT, env={**os.environ, "TIL_CALLER": ROOT},
-        check=True, capture_output=True, text=True,
-    )
-    with open(os.path.join(target, "main.rs"), "w") as f:
-        f.write(render_main(art, sid))
-    with open(os.path.join(target, "tests.rs"), "w") as f:
-        f.write(render_tests(art, sid))
+    new_exercise(f"algomonster/{sid}", "algomonster")
+    (target / "main.rs").write_text(render_main(art, sid))
+    (target / "tests.rs").write_text(render_tests(art))
 
     ide = ide_of(art.get("content") or [])
     starter = bool(((ide or {}).get("starterCode") or {}).get("rust"))
@@ -198,62 +180,16 @@ def write_problem(sid, force):
     print(f"  url: {BASE}{sid}")
     print(f"  rust starter: {'copied' if starter else 'not on the page'}")
     print(f"  cargo run --bin algomonster_{sid}")
-
-
-def write_templates():
-    cookie = cookies()
-    page = http(TEMPLATES_URL, cookie)
-    match = re.search(
-        r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>',
-        page, re.S)
-    if not match:
-        die("no __NEXT_DATA__ on the templates page; the site changed shape")
-    templates = json.loads(match.group(1))["props"]["pageProps"]["templates"]
-
-    out = os.path.join(ROOT, "algomonster", "templates")
-    os.makedirs(out, exist_ok=True)
-    written, fallback = 0, []
-    for tpl in templates:
-        code = tpl.get("code") or {}
-        name = tpl.get("name", tpl["id"])
-        head = f"""//! AlgoMonster template — {name}
-//! https://algo.monster/templates (choose "{name}"{', then Rust' if code.get('rust') else ''})
-//!
-//! Reference copy, not a cargo target: nothing here is compiled.
-"""
-        if code.get("rust"):
-            body = head + "\n" + code["rust"].rstrip() + "\n"
-        else:
-            lang = next(iter(code), None)
-            if lang is None:
-                continue
-            snippet = "\n".join(
-                ("// " + line).rstrip() for line in code[lang].rstrip().splitlines())
-            body = (head + f"//\n// The site has no Rust version of this template; "
-                    f"its {lang} version follows.\n\n// --- {lang} ---\n"
-                    + snippet + "\n")
-            fallback.append(f"{tpl['id']} ({lang})")
-        with open(os.path.join(out, f"{tpl['id']}.rs"), "w") as f:
-            f.write(body)
-        written += 1
-
-    print(f"{written} templates  ->  algomonster/templates/")
-    if fallback:
-        print(f"  no Rust on the site, kept the other language as comments: "
-              f"{', '.join(fallback)}", file=sys.stderr)
-
-
-def main():
-    raw = [a for a in sys.argv[1:] if a]
-    force = any(a in ("--force", "force") for a in raw)
-    argv = [a for a in raw if a not in ("--force", "force")]
-    if len(argv) != 1:
-        die(__doc__.strip().splitlines()[2])
-    if argv[0] == "templates":
-        write_templates()
-        return 0
-    write_problem(slug_of(argv[0]), force)
     return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("problem", help="article id or full problem URL")
+    parser.add_argument("--force", action="store_true",
+                        help="replace an existing exercise directory")
+    args = parser.parse_args()
+    return write_problem(slug_of(args.problem), args.force)
 
 
 if __name__ == "__main__":

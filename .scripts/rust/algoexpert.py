@@ -1,15 +1,19 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 """Create rust/algoexpert/<slug>/ from a live AlgoExpert question.
 
-Usage: algoexpert.py <slug|url> [--force]
+usage: algoexpert.py <slug|url> [--force]
 
 <slug> is "sorted-squared-array" or any URL containing
 https://www.algoexpert.io/questions/<slug>.
 
 The question is fetched through the logged-in Chrome session: the auth cookies
-are decrypted from the Chrome profile (<profile>/Cookies, key from the "Chrome
-Safe Storage" Keychain item) and loaded into a throwaway agent-browser session,
-which is cleared and closed afterwards. The rendered directory holds:
+are decrypted from the Chrome profile (see chrome_cookies.py) and loaded into a
+throwaway agent-browser session, which is cleared and closed afterwards. The
+rendered directory holds:
 
   main.rs   the prompt, sample input/output and complexity as comments, plus the
             signature translated from the site's Go stub and a todo!() body
@@ -18,19 +22,21 @@ which is cleared and closed afterwards. The rendered directory holds:
 
 The exercise logic itself is never written: only the interface and the data.
 """
+import argparse
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-SCRIPTS = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(SCRIPTS))  # rust/
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chrome_cookies
+from lib import ROOT, die, new_exercise
+
 SESSION = "algoexpert"
 BASE = "https://www.algoexpert.io/questions/"
-COOKIE_HELPER = os.path.join(SCRIPTS, "chrome-cookies.py")
 
 # Go types the site's stubs use -> Rust parameter and return types.
 PARAMS = {
@@ -68,12 +74,7 @@ RETURNS = {
 }
 
 
-def die(msg):
-    print(msg, file=sys.stderr)
-    sys.exit(1)
-
-
-def slug_of(arg):
+def slug_of(arg: str) -> str:
     arg = arg.strip()
     m = re.search(r"/questions/([A-Za-z0-9][A-Za-z0-9-]*)", arg)
     if m:
@@ -83,7 +84,7 @@ def slug_of(arg):
     die(f"not a question slug or url: {arg}")
 
 
-def ab(*args, check=True):
+def ab(*args: str, check: bool = True) -> str:
     out = subprocess.run(
         ["agent-browser", "--session", SESSION, *args],
         capture_output=True, text=True,
@@ -93,18 +94,15 @@ def ab(*args, check=True):
     return out.stdout
 
 
-def page_text(url):
-    cookies = json.loads(subprocess.run(
-        [sys.executable, COOKIE_HELPER, "algoexpert.io"],
-        capture_output=True, text=True, check=True,
-    ).stdout)
+def page_text(url: str) -> str:
+    cookies = chrome_cookies.dump("algoexpert.io")
     auth = [c for c in cookies if not c["name"].startswith("_")]
     if not auth:
         die("no algoexpert cookies in the Chrome profile; log in at "
             "https://www.algoexpert.io in Chrome first")
     for c in auth:
-        ab("cookies", "set", c["name"], c["value"], "--url", "https://www.algoexpert.io",
-           check=False)
+        ab("cookies", "set", c["name"], c["value"],
+           "--url", "https://www.algoexpert.io", check=False)
     try:
         ab("open", url, check=False)
         text = ""
@@ -114,7 +112,8 @@ def page_text(url):
                 text = json.loads(ab("eval", "document.body.innerText", check=False))
             except json.JSONDecodeError:
                 text = ""
-            if isinstance(text, str) and ("Sample Input" in text or "Purchase AlgoExpert" in text):
+            if isinstance(text, str) and ("Sample Input" in text
+                                          or "Purchase AlgoExpert" in text):
                 break
         return text if isinstance(text, str) else ""
     finally:
@@ -122,7 +121,7 @@ def page_text(url):
         ab("close", check=False)
 
 
-def block(lines, start, stops):
+def block(lines: list[str], start: int, stops: set[str]) -> str:
     """Lines after [start] up to the first of [stops]; blank-run separated."""
     out, started = [], False
     for line in lines[start:]:
@@ -135,8 +134,8 @@ def block(lines, start, stops):
     return "\n".join(out).strip()
 
 
-def parse(text):
-    lines = [l.rstrip() for l in text.splitlines()]
+def parse(text: str) -> dict:
+    lines = [line.rstrip() for line in text.splitlines()]
     i = 0
     if "Successful Submissions:" in lines:
         i = lines.index("Successful Submissions:") + 1
@@ -152,7 +151,9 @@ def parse(text):
                        {"Hints", "Optimal Space & Time Complexity", "Tests"})
     complexity = ""
     if "Optimal Space & Time Complexity" in lines:
-        complexity = block(lines, lines.index("Optimal Space & Time Complexity") + 1, {"Tests"})
+        complexity = block(lines,
+                           lines.index("Optimal Space & Time Complexity") + 1,
+                           {"Tests"})
 
     cases = []
     if "Tests" in lines and "Your Solutions" in lines:
@@ -189,7 +190,7 @@ def parse(text):
     }
 
 
-def literal(obj, rust_type):
+def literal(obj, rust_type: str) -> str:
     if isinstance(obj, str):
         raw = obj.strip()
         if raw.startswith("[") or raw.startswith('"') or raw.startswith("{"):
@@ -207,22 +208,21 @@ def literal(obj, rust_type):
         if obj and isinstance(obj[0], str):
             return "&[" + ", ".join(f'"{v}"' for v in obj) + "]"
         return "&[" + ", ".join(str(v) for v in obj) + "]"
-    if rust_type == "String":
-        return f'"{obj}"'
-    if rust_type == "&str":
+    if rust_type in ("String", "&str"):
         return f'"{obj}"'
     if rust_type == "bool":
         return "true" if obj else "false"
     return str(obj)
 
 
-def sample_args(data):
-    pairs = re.findall(r"(\w+)\s*=\s*(\[[^\]]*\]|\"[^\"]*\"|-?[\d.]+|true|false)", data["sample_in"])
+def sample_args(data: dict) -> list[str]:
+    pairs = re.findall(
+        r"(\w+)\s*=\s*(\[[^\]]*\]|\"[^\"]*\"|-?[\d.]+|true|false)", data["sample_in"])
     types = dict(data["params"])
     return [literal(raw, types.get(name, "&[i32]")) for name, raw in pairs]
 
 
-def render_main(data, slug):
+def render_main(data: dict, slug: str) -> str:
     params = ", ".join(f"{n}: {t}" for n, t in data["params"]) or "input: &[i32]"
     ret = data["ret"]
     sig = f"fn {data['fn']}({params}) -> {ret}"
@@ -267,7 +267,7 @@ mod tests;
 """
 
 
-def render_tests(data):
+def render_tests(data: dict) -> str:
     cases = []
     for i, case in enumerate(data["cases"], 1):
         body = "\n".join(f"//   {l}" for l in case.splitlines())
@@ -293,17 +293,11 @@ fn sample_case() {{
 """
 
 
-def main():
-    raw = [a for a in sys.argv[1:] if a]
-    force = any(a in ("--force", "force") for a in raw)
-    argv = [a for a in raw if a not in ("--force", "force")]
-    if len(argv) != 1:
-        die(__doc__.strip().splitlines()[2])
-    slug = slug_of(argv[0])
+def write_exercise(slug: str, force: bool) -> int:
     url = BASE + slug
-    target = os.path.join(ROOT, "algoexpert", slug)
+    target = ROOT / "algoexpert" / slug
 
-    if os.path.isdir(target) and not force:
+    if target.is_dir() and not force:
         die(f"exists: algoexpert/{slug}/ (pass --force to replace it)")
 
     print(f"fetching {url} with the Chrome session", file=sys.stderr)
@@ -318,24 +312,27 @@ def main():
         die("page never rendered the question; check the slug and the session")
     data = parse(text)
 
-    if os.path.isdir(target):
+    if target.is_dir():
         shutil.rmtree(target)
+    new_exercise(f"algoexpert/{slug}", "algoexpert")
+    (target / "main.rs").write_text(render_main(data, slug))
+    (target / "tests.rs").write_text(render_tests(data))
 
-    subprocess.run(
-        [os.path.join(SCRIPTS, "new.sh"), f"algoexpert/{slug}", "algoexpert"],
-        cwd=ROOT, env={**os.environ, "TIL_CALLER": ROOT},
-        check=True, capture_output=True, text=True,
-    )
-    with open(os.path.join(target, "main.rs"), "w") as f:
-        f.write(render_main(data, slug))
-    with open(os.path.join(target, "tests.rs"), "w") as f:
-        f.write(render_tests(data))
-
+    signature = ", ".join(f"{n}: {t}" for n, t in data["params"])
     print(f"{data['title']}  ->  algoexpert/{slug}/")
-    print(f"  signature: fn {data['fn']}({', '.join(f'{n}: {t}' for n, t in data['params'])}) -> {data['ret']}")
+    print(f"  signature: fn {data['fn']}({signature}) -> {data['ret']}")
     print(f"  test cases: {len(data['cases'])}")
     print(f"  cargo run --bin algoexpert_{slug}")
     return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("question", help="slug or full question URL")
+    parser.add_argument("--force", action="store_true",
+                        help="replace an existing exercise directory")
+    args = parser.parse_args()
+    return write_exercise(slug_of(args.question), args.force)
 
 
 if __name__ == "__main__":
